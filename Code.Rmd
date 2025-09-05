@@ -1,0 +1,150 @@
+```{r EDA}
+#Dataset Loading
+IMDB_Genre= read.csv("C:/Users/nethi/OneDrive/Documents/Masters/Term4/Unstructured/Project/archive/contentDataGenre.csv",header=TRUE, sep=",", dec=".")
+IMDB_Prime = read.csv("C:/Users/nethi/OneDrive/Documents/Masters/Term4/Unstructured/Project/archive/contentDataPrime.csv")
+IMDB_Region = read.csv("C:/Users/nethi/OneDrive/Documents/Masters/Term4/Unstructured/Project/archive/contentDataRegion.csv")
+
+
+```
+
+
+
+
+```{r}
+
+
+#Imputation 
+IMDB_Prime_subset <- IMDB_Prime
+IMDB_Prime_subset$certificate <- ifelse(is.na(IMDB_Prime_subset$certificate), 'Not Rated', IMDB_Prime$certificate)
+
+
+Final <- merge(IMDB_Genre, IMDB_Prime_subset, by = 'dataId', all.x = TRUE)
+
+
+Final_DS <- merge(Final, IMDB_Region, by = 'dataId', all.x = TRUE)
+
+
+#head(Final_DS)
+
+#Finding Dups
+duplicate_rows <- duplicated(Final_DS$dataId)
+
+#Dropping Dups
+Final_DS <- Final_DS[!duplicate_rows, ]
+
+
+
+```
+
+```{r}
+#EDA
+
+# Filter rows where 'contentType' is 'movie'
+filtered_movie <- subset(Final_DS, contentType %in% c('movie','tvSeries'))
+
+# Count occurrences of values in 'region' column
+region_counts <- table(filtered_movie$region)
+
+attach(filtered_movie)
+filtered_movie %>% 
+  select(genre, rating)%>%
+  group_by(genre)%>% 
+  #summarize(Average_Rating=mean(filtered_movie$rating))%>% 
+  ggplot(aes(x=genre,y=rating))+geom_line()
+
+
+unique(Final_DS$releaseYear)
+
+
+
+
+# Count the occurrences of values in the 'contentType' column
+contentType_counts <- table(filtered_movie$contentType)
+
+# Create a pie chart with the counts
+library(plotly)
+fig <- plot_ly(
+  values = contentType_counts,
+  labels = names(contentType_counts),
+  type = "pie",
+  name = "ContentType"
+) %>% layout(title = "Movie and TV Show Count")
+
+# Display the chart
+fig
+
+#EDA 2
+#Getting count 
+region_based_count<- table(filtered_movie$region)
+
+
+#Top regions 
+#top_regions <- head(sort(region_based_count, decreasing = TRUE), 10)
+
+# Load required packages
+library(ggplot2)
+library(dplyr)
+
+# Get the top 10 regions by count
+top_regions <- filtered_movie %>%
+  count(region) %>%
+  top_n(10, n) %>%
+  arrange(desc(n))
+
+# Create a bar plot of the top 10 regions by count
+plot <- ggplot(top_regions, aes(x = reorder(region,n), y = n)) +
+  geom_bar(stat = "identity", fill = "blue") +
+  labs(title = "Top 10 Regions by Count", x = "By Region", y = "Count of movies and tv shows") +
+  theme_minimal()+
+  theme(axis.text.x = element_text(angle = 45, vjust = 0.5, hjust=1))
+
+# Display the plot
+print(plot)
+
+
+
+```
+
+#EDA 3
+
+
+```{r}
+
+#How the TV-Series rating is evolved over years?
+# find all release year which is not -1
+filtered_movie_1 <- filtered_movie[filtered_movie$releaseYear != -1,]
+
+# find all end year which is not -1
+filtered_movie_2 <- filtered_movie_1[filtered_movie_1$endYear != -1,]
+
+# only tv series
+filtered_movie_3 <- filtered_movie_2[filtered_movie_2$contentType == 'tvSeries',]
+
+
+
+# find average rating per year and include how many data in each year
+#filtered_movie_3_year <- aggregate(rating ~ releaseYear, data = filtered_movie_3, FUN = function(x) c(mean = mean(x), count = length(x)))
+#using dplyr
+filtered_movie_3_year <- filtered_movie_3 %>% 
+  group_by(releaseYear) %>% 
+  summarise(mean_rating = mean(rating),
+            count = n())
+
+
+# reset index
+#filtered_movie_3_year <- as.data.frame(filtered_movie_3_year)
+
+# make bubble chart
+fig2 <- ggplot(filtered_movie_3_year, aes(x = releaseYear, y = mean_rating, size = count, color = count, label = releaseYear)) +
+  geom_point() +
+  scale_size(range = c(5, 50)) +
+  scale_color_gradient(low = "#FFA07A", high = "#FF4500") +
+  geom_smooth(method = "loess", se = FALSE, color = "steelblue") +
+  theme_minimal() +
+  labs(title = "Average Rating of TV Show per Year", x = "Release Year", y = "Average Rating") +
+  guides(size = FALSE, color = FALSE) +
+  theme(plot.background = element_rect(fill = "transparent", color = NA),
+        panel.background = element_rect(fill = "transparent", color = NA),
+        legend.position = "none")
+
+plot(fig2)

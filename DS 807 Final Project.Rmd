@@ -1,0 +1,70 @@
+---
+title: "DS 807 Final Project"
+author: "Lisa, Matthew, and Rakesh"
+date: "2023-04-26"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(kableExtra)
+library(ggplot2) 
+library(dplyr)
+library(readr)
+library(flexmix)
+library(ellipse)
+library(mclust)
+library(ISLR)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r}
+data <- read.csv("D:/Spring 2023/Term 2/DS 807/Project/contentDataPrime.csv")
+head(data)
+data<-sample(data, 10000, replace = FALSE)
+smp_size <- floor(0.3 * nrow(data))
+
+## set the seed to make your partition reproducible
+set.seed(123)
+train_ind <- sample(seq_len(nrow(data)), size = smp_size)
+
+train <- data[train_ind, ]
+test = data[-train_ind, ]
+
+nrow(data)
+nrow(train)
+nrow(test)
+
+train_tbl<-as_tibble(train)
+train_tbl<-train_tbl %>% mutate(dataId=as.factor(dataId),contentType=as.factor(contentType),title=as.factor(title), releaseYear=as.factor(releaseYear),endYear=as.factor(endYear),votes=as.factor(votes),rating=as.factor(rating), gross=as.factor(gross), certificate=as.factor(certificate), description=as.factor(description))
+
+train
+glimpse(train_tbl)
+
+train_tbl %>% 
+  select(contentType, rating) %>%
+  group_by(contentType) %>% 
+  summarize(Average_Rating=mean(data$rating))%>% 
+  ggplot(aes(x=contentType,y=Average_Rating))+
+  geom_line()
+hist(data$rating)
+hist(data$releaseYear)
+hist(data$endYear)
+hist(data$gross)
+
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.

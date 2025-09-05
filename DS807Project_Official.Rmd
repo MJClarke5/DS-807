@@ -1,0 +1,673 @@
+---
+title: |
+  | Final Project
+  | DS 807: Modeling Unstructured Data
+author: |
+  | Lisa, Rakesh, Matthew
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(kableExtra)
+library(ggplot2) 
+library(dplyr)
+library(readr)
+library(flexmix)
+library(ellipse)
+library(mclust)
+library(ISLR)
+library(tensorflow)
+library(tfruns)
+library(tidytext)
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(tidytext)
+library(dplyr)
+#library(tidyverse)
+library(stringr)
+library(tidytext)
+library(dplyr)
+library(tidyverse)
+library(wordcloud)
+library(tm)
+library(RColorBrewer)
+library(tidyr)
+```
+
+## Data Requirements:
+
+- You can pick any type of data that satisfies **at least one** of the following criteria:
+
+    1. Text Data
+    2. Image Data
+    3. Unsupervised Data
+
+
+- Some sources are:
+
+    - Kaggle <https://www.kaggle.com/datasets>
+    - UCI Machine Learning Repository <https://archive.ics.uci.edu/ml/index.php>
+    
+- Our Data set can be found here: https://www.kaggle.com/datasets/kurtnakasato/imdb-100000-moviestvshows?select=contentDataPrime.csv
+
+    
+- Read your data in R.
+
+```{r}
+IMDB_Prime <- read.csv("D:/Spring 2023/Term 2/DS 807/Project/contentDataPrime.csv")
+IMDB_Genre= read.csv("D:/Spring 2023/Term 2/DS 807/Project/contentDataGenre.csv",header=TRUE, sep=",", dec=".")
+IMDB_Region = read.csv("D:/Spring 2023/Term 2/DS 807/Project/contentDataRegion.csv")
+```
+
+## The grading rubric can be found below:
+
++----------------+---------------+--------------------+-----------------------+
+|                | R code        | Decision/Why       | Communication         |
+|                |               |                    |  of findings          |
++================+===============+====================+=======================+
+| Percentage of  | 30%           | 35%                | 35%                   |
+| Assigned Points|               |                    |                       |
++----------------+---------------+--------------------+-----------------------+
+
+
+- **Decision/why?**: Explain your reasoning behind your choice of the procedure, set of variables and such for the question. 
+
+    - Explain why you use the procedure/model/variables
+    - To exceed this criterion, describe steps taken to implement the procedure in a non technical way.
+
+
+- **Communication of your findings**: Explain your results.
+
+    - Explain why you think one model is better than the other.
+    - To exceed this criterion, explain your model in a non technical way.
+
+## Note
+
+- Since there is a great range of potential data, the instructions are written in a general way. If some steps do not make sense in your case, please reach out to verify.
+
+## Part 1: Exploratory Data Analysis (20 points)
+
+1. Explain the purpose of the analysis *for your data*, i.e., what are you trying to achieve?
+
+2. Check for existence of NA's (missing data)
+
+```{r}
+#No NA's
+summary(is.na(c(IMDB_Genre,IMDB_Prime,IMDB_Region)))
+
+```
+
+
+3. Use appropriate plots for EDA, i.e., word counts for text data.
+
+```{r}
+
+#Imputation 
+IMDB_Prime_subset <- IMDB_Prime
+IMDB_Prime_subset$certificate <- ifelse(is.na(IMDB_Prime_subset$certificate), 'Not Rated', IMDB_Prime$certificate)
+
+
+Final <- merge(IMDB_Genre, IMDB_Prime_subset, by = 'dataId', all.x = TRUE)
+
+
+Final_DS <- merge(Final, IMDB_Region, by = 'dataId', all.x = TRUE)
+
+
+#head(Final_DS)
+
+#Finding Dups
+duplicate_rows <- duplicated(Final_DS$dataId)
+
+#Dropping Dups
+Final_DS <- Final_DS[!duplicate_rows, ]
+
+
+#EDA
+
+# Filter rows where 'contentType' is 'movie'
+filtered_movie <- subset(Final_DS, contentType %in% c('movie','tvSeries'))
+
+# Count occurrences of values in 'region' column
+region_counts <- table(filtered_movie$region)
+
+attach(filtered_movie)
+filtered_movie %>% 
+  select(genre, rating)%>%
+  group_by(genre)%>% 
+  #summarize(Average_Rating=mean(filtered_movie$rating))%>% 
+  ggplot(aes(x=genre,y=rating))+geom_line()
+
+
+unique(Final_DS$releaseYear)
+
+
+# Count the occurrences of values in the 'contentType' column
+contentType_counts <- table(filtered_movie$contentType)
+
+# Create a pie chart with the counts
+library(plotly)
+fig <- plot_ly(
+  values = contentType_counts,
+  labels = names(contentType_counts),
+  type = "pie",
+  name = "ContentType"
+) %>% layout(title = "Movie and TV Show Count")
+
+# Display the chart
+fig
+
+#EDA 2
+#Getting count 
+region_based_count<- table(filtered_movie$region)
+
+table(filtered_movie$genre)
+
+#Top regions 
+#top_regions <- head(sort(region_based_count, decreasing = TRUE), 10)
+
+# Load required packages
+library(ggplot2)
+library(dplyr)
+
+# Get the top 10 regions by count
+top_regions <- filtered_movie %>%
+  count(region) %>%
+  top_n(15, n) %>%
+  arrange(desc(n))
+
+# Create a bar plot of the top 10 regions by count
+plot <- ggplot(top_regions, aes(x = reorder(region,n), y = n)) +
+  geom_bar(stat = "identity", fill = "blue") +
+  labs(title = "Top 10 Regions by Count", x = "By Region", y = "Count of movies and tv shows") +
+  theme_minimal()+
+  theme(axis.text.x = element_text(angle = 45, vjust = 0.5, hjust=1))
+
+# Display the plot
+print(plot)
+
+#EDA 3
+
+#How the TV-Series rating is evolved over years?
+# find all release year which is not -1
+filtered_movie_1 <- filtered_movie[filtered_movie$releaseYear != -1,]
+
+# find all end year which is not -1
+filtered_movie_2 <- filtered_movie_1[filtered_movie_1$endYear != -1,]
+
+# only tv series
+filtered_movie_3 <- filtered_movie_2[filtered_movie_2$contentType == 'tvSeries',]
+
+#Final_DS_2 <- Final_DS %>%
+#  group(releaseYear) %>%
+#  summarise(mean_rating = mean(rating))
+
+
+# find average rating per year and include how many data in each year
+#filtered_movie_3_year <- aggregate(rating ~ releaseYear, data = filtered_movie_3, FUN = function(x) c(mean = mean(x), count = length(x)))
+#using dplyr
+filtered_movie_3_year <- filtered_movie_3 %>% 
+  group_by(releaseYear) %>% 
+  summarise(mean_rating = mean(rating),
+            count = n())
+
+
+# reset index
+#filtered_movie_3_year <- as.data.frame(filtered_movie_3_year)
+
+# make bubble chart
+fig2 <- ggplot(filtered_movie_3_year, aes(x = releaseYear, y = mean_rating, size = count, color = count, label = releaseYear)) +
+  geom_point() +
+  scale_size(range = c(5, 50)) +
+  scale_color_gradient(low = "#FFA07A", high = "#FF4500") +
+  geom_smooth(method = "loess", se = FALSE, color = "steelblue") +
+  theme_minimal() +
+  labs(title = "Average Rating of TV Show per Year", x = "Release Year", y = "Average Rating") +
+  guides(size = FALSE, color = FALSE) +
+  theme(plot.background = element_rect(fill = "transparent", color = NA),
+        panel.background = element_rect(fill = "transparent", color = NA),
+        legend.position = "none")
+
+plot(fig2)
+
+
+
+
+```
+
+
+4. Do you need to scale your data or do you need dimension reduction? If so, perform a principle components analysis on a scaled, or not-scaled data depending on your needs.
+
+## Part 2: Clustering (20 points)
+
+1. Develop a clustering algorithm for your data: Choose from topic models, k-means, k-medoids, hierarchical, or DBSCAN. 
+
+```{r}
+Final_DS$length<- as.numeric(Final_DS$length)
+
+
+
+Final_DS$genre<-as.factor(Final_DS$genre)
+genre_num<-as.numeric(Final_DS$genre)
+
+Final_DS$genre_num<-genre_num
+
+#Clustering
+#Downsizing the data due to the computation for larger dataset.
+
+cluster<- Final_DS %>% 
+  select(length, gross, genre_num, votes, rating)
+library(tidyr)
+cluster=drop_na(cluster)
+
+exclude_cols <- c("gross")
+cluster_2<-sample(nrow(cluster),size=nrow(cluster)*0.2)
+cluster_sub <- cluster[cluster_2,]
+#cluster_sub <- cluster[cluster_2,!(names(cluster) %in% exclude_cols)]
+
+#Kmeans
+km.out=kmeans(cluster_sub, 3, nstart=20)
+plot(cluster_sub, col=km.out$cluster, main="k-means with 3 clusters")
+km.out$centers
+
+library(factoextra)
+fviz_cluster(km.out, data =cluster_sub, palette = "jco", ggtheme = theme_minimal())
+#fviz_nbclust(cluster, kmeans, method = "silhouette",k.max=10) # optimal 2
+fviz_cluster(km.out, data = cluster_sub, geom = c("point"),ellipse.type = "euclid")
+
+#Silhouette
+fviz_nbclust(cluster_sub, kmeans, method = "silhouette",k.max=10) # optimal 2
+#fviz_nbclust(cluster_sub, kmeans, method = "gap_stat",k.max=10)
+
+```
+
+
+```{r}
+library(topicmodels)
+library(tidytext)
+library(SnowballC)
+library(tm)
+
+topic_df<- Final_DS %>% select(description, genre, dataId)
+
+desc_title = topic_df %>%
+  unnest_tokens(output=sentance,input=description) 
+  #anti_join(stop_words)
+
+desc_token = desc_title %>%
+  unnest_tokens(output=word,token='words' ,input=sentance) %>%
+  anti_join(stop_words) %>%
+  mutate(word = SnowballC::wordStem(word))
+  #count(word, sort=TRUE)
+
+desc_matrix = desc_token %>%
+  count(dataId, word) %>%
+  cast_dtm(document=dataId, term=word, 
+           value=n, weighting=tm::weightTf)
+#Before
+desc_matrix
+
+desc_matrix=removeSparseTerms(desc_matrix, sparse=.99)
+
+#After Sparse
+desc_matrix
+
+###
+desc_matrix <- as.matrix(desc_matrix)
+desc_matrix <- desc_matrix[ rowSums(desc_matrix) != 0, ]
+
+TF_lda=LDA(desc_matrix, k=18, control=list(seed=1234)) #k=2 k=4,5,7, 10, 12, 15, 18, 20, 22
+
+
+#find best k
+perplexity <- perplexity(TF_lda)
+perplexity
+```
+
+```{r}
+
+lda_topics=tidy(TF_lda, matrix="beta")
+lda_topics
+
+
+lda_top_terms = lda_topics %>%
+  group_by(topic) %>%
+  top_n(15, beta)%>%
+  ungroup() %>%
+  arrange(topic, beta)
+
+lda_top_terms %>%
+  mutate(term=reorder(term, beta)) %>%
+  ggplot(aes(term, beta, fill=factor(topic))) + 
+  geom_col(show.legend = FALSE) +
+  facet_wrap(~topic, scales = "free") +
+  coord_flip()
+
+```
+
+
+```{r}
+samp_size=floor(.9*nrow(topic_df))
+set.seed(1234)
+train_i=sample(nrow(topic_df), size=samp_size)
+train_lda=topic_df[train_i,]
+test_lda=topic_df[-train_i,]
+z = c()
+values=c()
+for(i in c(2:10)){
+  lda_model = LDA(desc_matrix,k=i, control=list(seed=1234))
+  z=lda_model
+  #lda_model=LDA(train_lda, k=i, control=list(seed=1234))
+  values =c(values, perplexity(lda_model))
+}
+
+plot(c(2:10), values)
+
+library(ggplot2)
+
+perplexity_score <- data.frame(x = 2:10, y = values)
+
+ggplot(perplexity_score, aes(x = x, y = y)) +
+  geom_point(color = "#69b3a2", size = 2) +
+  scale_x_continuous(limits = c(2, 10)) +
+  labs(x = "K-value", y = "Perplexity Score", title = "Perplexity for different values of K")
+
+```
+
+2. Explain your choices on model parameters, i.e. k, eps, minpts, and communicate your results.
+
+## Part 3: Mixture Models (20 points)
+
+1. Apply a mixture model based clustering to your data.
+
+
+```{r}
+#Mixture Models
+#genre_num,
+model1 = flexmix(cbind(genre_num,rating)~1, k=2,
+                 data=cluster_sub,
+                 model=FLXMCmvnorm(diag=FALSE),
+                 control=list(tol=1e-15,verbose =1,iter=1e4))
+
+prior(model1)
+#table(cluster$gross)
+#posterior(model1)
+
+#cluster_sub
+
+
+parameters(model1)
+
+comp_1 <- parameters(model1, component = 1)
+comp_2 <- parameters(model1, component = 2)
+
+mean_comp_1 <- comp_1[1:2]
+mean_comp_1
+
+
+
+mean_comp_2 <- comp_2[1:2]
+mean_comp_2
+
+
+#Covariance 
+
+covariance_comp_1 <- matrix(comp_1[3:6], nrow = 2)
+covariance_comp_1
+
+covariance_comp_2 <- matrix(comp_2[3:6], nrow = 2)
+covariance_comp_2
+
+
+ellipse_comp_1 <- ellipse(x = covariance_comp_1, centre = mean_comp_1,
+                          npoints = nrow(faithful))
+head(ellipse_comp_1,1)
+
+ellipse_comp_2 <- ellipse(x = covariance_comp_2, centre = mean_comp_2,
+                          npoints = nrow(faithful))
+head(ellipse_comp_2,1)
+
+
+
+faithful %>% 
+  ggplot(aes(x = waiting, y = eruptions)) + geom_point()+
+  geom_path(data = data.frame(ellipse_comp_1), aes(x=x,y=y), col = "red") +
+  geom_path(data = data.frame(ellipse_comp_2), aes(x=x,y=y), col = "blue")
+
+
+proportions=prior(model1)
+proportions
+parameters(model1)
+
+comp_1=parameters(model1, component=1)
+comp_2=parameters(model1, component=2)
+
+#posterior 
+posterior(model1) %>% head()
+
+#cluster 
+clusters(model1) %>% head()
+
+fun_prop=function(x, mean, sd, proportion){
+  proportion * dnorm(x = x, mean = mean, sd = sd)
+}
+
+ggplot(faithful) + geom_histogram(aes(x = waiting, y = ..density..), bins=40) + 
+  stat_function(geom = "line", fun = fun_prop, 
+                args = list(mean = comp_1[1], sd = comp_1[2], 
+                proportion = proportions[1])) +
+  stat_function(geom = "line", fun = fun_prop, 
+                args = list(mean = comp_2[1], sd = comp_2[2], 
+                proportion = proportions[2]))
+                
+model1=flexmix(rating~1, data=cluster_sub, k=2, model= FLXMCnorm1(),
+               control=list(tol=1e-15, #tolerance for EM to stop
+                            verbose =1, #to see partial results
+                            iter=1e4)) #max number of iterations
+proportions=prior(model1)
+proportions
+
+
+#parameters
+parameters(model1)
+
+comp_1=parameters(model1, component=1)
+comp_2=parameters(model1, component=2)
+
+#posterior 
+posterior(model1) %>% head()
+
+#cluster 
+clusters(model1) %>% head()
+
+
+irism1=Mclust(cluster_sub, 3)
+summary(irism1)
+
+table(cluster_sub$genre_num, irism1$classification)
+
+
+irism1=Mclust(cluster_sub)
+summary(irism1)
+
+table(cluster_sub$genre_num, irism1$classification)
+
+plot(irism1, what = "classification")
+
+plot(irism1, what = "uncertainty")
+```
+
+
+2. Explain your choices on model parameters, and communicate your results.
+
+
+## Part 4: Deep Learning (20 points)
+
+1. Apply a type of neural network algorithm to your data.
+
+```{r}
+#Neural Network
+
+head(Final_DS)
+head(cluster_sub)
+
+#There are no missing column values 
+missing_cols <- which(colSums(is.na(cluster_sub)) > 0)
+
+library(mice)
+md.pattern(cluster_sub)
+
+```
+```{r}
+cluster_sub_df <- cluster_sub[cluster_sub$gross != -1,]
+set.seed(1234)
+index = sample(1: nrow(cluster_sub_df), round(0.80*nrow(cluster_sub_df)))
+train = cluster_sub_df[index,]
+test = cluster_sub_df[-index,]
+
+c(nrow(cluster_sub_df),nrow(train),nrow(test))
+# Load necessary packages
+library(tidytext)
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(tidytext)
+library(dplyr)
+#library(tidyverse)
+library(stringr)
+library(tidytext)
+library(dplyr)
+library(tidyverse)
+library(wordcloud)
+library(tm)
+library(RColorBrewer)
+library(tidyr)
+# Create a sample dataset with IMDB descriptions
+descriptions <- Final_DS$description
+
+descriptions <- select(Final_DS,dataId,description)
+head(descriptions)
+# Perform sentiment analysis
+#sentiments <- descriptions %>%
+#  unnest_tokens(word, description) %>%
+#  inner_join(get_sentiments("afinn"), by = "word") %>%
+#  group_by(description) %>%
+#  summarize(sentiment = mean(value), words=n())
+
+
+
+
+sentiments <- descriptions %>%
+  unnest_tokens(word,description) %>%
+  inner_join(get_sentiments("afinn"), by="word") %>%
+  group_by(dataId) %>%
+  summarize(sentiment = mean(value)) %>%
+  ungroup() 
+
+
+# View the sentiment scores
+sentiments
+
+library(keras)
+
+rnn_model <- keras_model_sequential()
+rnn_model %>%
+  layer_embedding(input_dim = 2500, output_dim = 128) %>% 
+  layer_simple_rnn(units = 64, dropout = 0.2, recurrent_dropout = 0.2) %>% 
+  layer_dense(units = 1, activation = 'sigmoid')
+
+rnn_model %>% compile(
+  loss = 'binary_crossentropy',
+  optimizer = 'adam',
+  metrics = c('accuracy')
+)
+
+
+
+
+set.seed(123) # set a seed for reproducibility
+train_prop <- 0.7 # proportion of data to use for training
+train_idx <- sample(nrow(sentiments), round(nrow(sentiments) * train_prop)) # randomly select row indices for training set
+x_train <- sentiments[train_idx, c("sentiment")] # select the id and sentiment_score columns for training set
+y_train <- sentiments[-train_idx, c("sentiment")] # select the id and sentiment_score columns for test set
+
+#rnn_history <- rnn_model %>% 
+#  fit( x_train,y_train,
+#       batch_size = 128,
+#       epochs = 5,
+#       validation_split = 0.2
+#)
+
+#senti
+
+x_train <- train[,1:4]
+y_train <- as.matrix(train[,5])
+#y_train <- train[,4]
+x_test <- test[,1:4]
+y_test <- as.matrix(test[,5])
+#y_test <- test[,4]
+
+
+min_tr=apply(x_train[,1:4], 2, min)
+max_tr=apply(x_train[,1:4], 2, max)
+
+#normalizing x_train using min and max
+x_train<-scale(x_train[,1:4],center = min_tr, scale = max_tr - min_tr)
+#head(x_train)
+
+min_te=apply(x_test[,1:4], 2, min)
+max_te=apply(x_test[,1:4], 2, max)
+
+#normalizing x_test using min and max
+x_test<-scale(x_test[,1:4],center = min_te, scale = max_te - min_te)
+
+
+
+
+library(keras)
+model=keras_model_sequential()
+model=
+model %>%
+  layer_dense(units=32, activation='relu', input_shape=c(4)) %>%
+  layer_dropout(rate = 0.4) %>%
+  #layer_dense(units = 32, activation = 'relu') %>%
+  #layer_dropout(rate = 0.4) %>%
+  layer_dense(units =1, activation='sigmoid')
+
+
+summary(model)
+
+model %>% 
+  compile(loss = 'mse',
+          optimizer = 'rmsprop',
+          metrics=c('mae')
+          )
+
+
+#Modelfit 
+history=model %>% 
+  fit(x_train, y_train, epochs = 40, batch_size = 64,
+      validation_split = 0.2)
+
+```
+
+2. Explain your choices on model parameters, and communicate your results.
+
+
+## Part 5: Conclusion (20 points)
+
+1. (10 points) Based on the purpose of your analysis stated in Part 1, which analysis did a good/better/satisfactory job? How do you think you can improve the analysis?
+
+    
+2. (10 points) What are your learning outcomes for this assignment? Please focus on your learning outcomes in terms of analysis, model interpretations, and R skills - it is up to you to include this part in your presentation or not.
+
+
+
+
+
+
+
+
+
+
